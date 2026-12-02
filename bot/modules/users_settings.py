@@ -451,6 +451,7 @@ async def get_user_settings(from_user, stype="main"):
                 "AS_DOCUMENT",
                 "AUTO_THUMBNAIL",
                 "EQUAL_SPLITS",
+                "LEGACY_SPLIT_NAMES",
                 "MEDIA_GROUP",
                 "STOP_DUPLICATE",
                 "DEFAULT_UPLOAD",
@@ -577,6 +578,22 @@ async def get_user_settings(from_user, stype="main"):
             )
             equal_splits = "Disabled"
         if (
+            user_dict.get("LEGACY_SPLIT_NAMES", False)
+            or "LEGACY_SPLIT_NAMES" not in user_dict
+            and Config.LEGACY_SPLIT_NAMES
+        ):
+            buttons.data_button(
+                "Disable Legacy Split Names",
+                f"userset {user_id} tog LEGACY_SPLIT_NAMES f",
+            )
+            legacy_split_names = "Enabled"
+        else:
+            buttons.data_button(
+                "Enable Legacy Split Names",
+                f"userset {user_id} tog LEGACY_SPLIT_NAMES t",
+            )
+            legacy_split_names = "Disabled"
+        if (
             user_dict.get("MEDIA_GROUP", False)
             or "MEDIA_GROUP" not in user_dict
             and Config.MEDIA_GROUP
@@ -602,6 +619,7 @@ async def get_user_settings(from_user, stype="main"):
 ┠ Leech Type → <b>{ltype}</b>
 ┠ Leech Split Size → <b>{get_readable_file_size(split_size)}</b>
 ┠ Equal Splits → <b>{equal_splits}</b>
+┠ Legacy Split Names → <b>{legacy_split_names}</b>
 ┠ Media Group → <b>{media_group}</b>
 ┠ Leech Prefix → <code>{escape(lprefix)}</code>
 ┠ Leech Suffix → <code>{escape(lsuffix)}</code>
