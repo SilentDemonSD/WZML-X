@@ -301,6 +301,14 @@ async def split_file(f_path, split_size, listener):
         except Exception:
             stderr = "Unable to decode the error!"
         LOGGER.error(f"{stderr}. Split Document: {f_path}")
+    if not getattr(listener, "legacy_split_names", False):
+        base_name, extension = ospath.splitext(f_path)
+        i = 1
+        while await aiopath.exists(f"{out_path}{i:03}"):
+            await move(
+                f"{out_path}{i:03}", f"{base_name}.part{i:03}{extension}"
+            )
+            i += 1
     return True
 
 

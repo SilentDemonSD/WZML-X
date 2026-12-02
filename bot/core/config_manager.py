@@ -44,6 +44,7 @@ class Config:
     DISABLE_YTDLP = False
     PLUGIN_INDEXES = []
     EQUAL_SPLITS = False
+    LEGACY_SPLIT_NAMES = False
     EXCLUDED_EXTENSIONS = ""
     FFMPEG_CMDS = {}
     FILELION_API = ""

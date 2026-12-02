@@ -835,7 +835,12 @@ class FFMpeg:
         start_time = 0
         i = 1
         while i <= parts or start_time < duration - 4:
-            out_path = f_path.replace(file_, f"{base_name}.part{i:03}{extension}")
+            if getattr(self._listener, "legacy_split_names", False):
+                out_path = f"{f_path}.{i:03}"
+            else:
+                out_path = f_path.replace(
+                    file_, f"{base_name}.part{i:03}{extension}"
+                )
             cmd = [
                 "taskset",
                 "-c",
