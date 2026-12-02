@@ -133,6 +133,7 @@ class TaskConfig:
         self.is_alldebrid = False
         self._alldebrid_magnet_id = 0
         self.equal_splits = False
+        self.legacy_split_names = False
         self.transmission_mode = "bot"
         self.extract = False
         self.compress = False
@@ -677,6 +678,11 @@ class TaskConfig:
                 self.user_dict.get("EQUAL_SPLITS")
                 or Config.EQUAL_SPLITS
                 and "EQUAL_SPLITS" not in self.user_dict
+            )
+            self.legacy_split_names = (
+                self.user_dict.get("LEGACY_SPLIT_NAMES")
+                or Config.LEGACY_SPLIT_NAMES
+                and "LEGACY_SPLIT_NAMES" not in self.user_dict
             )
             self.max_split_size = (
                 TgClient.MAX_SPLIT_SIZE
