@@ -57,6 +57,7 @@ from ..mirror_leech_utils.status_utils.telegram_status import TelegramStatus
 from ..mirror_leech_utils.status_utils.yt_status import YtStatus
 from ..mirror_leech_utils.upload_utils.telegram_uploader import TelegramUploader
 from ..mirror_leech_utils.youtube_utils.youtube_upload import YouTubeUpload
+from ..mirror_leech_utils.uphoster_utils.common import service_label
 from ..telegram_helper.button_build import ButtonMaker
 from ..telegram_helper.message_utils import (
     delete_links,
@@ -564,11 +565,16 @@ class TaskListener(TaskConfig):
                 for service, result in link.items():
                     if "error" in result:
                         multi_link_msg += (
-                            f"{service.capitalize()}: Error - {result['error']}\n"
+                            f"{service_label(service)}: Error - {result['error']}\n"
+                        )
+                    elif (result.get("link") or "").startswith(("http://", "https://")):
+                        multi_links.append(
+                            (f"{service_label(service)} Link", result["link"])
                         )
                     elif result.get("link"):
-                        multi_links.append(
-                            (f"{service.capitalize()} Link", result["link"])
+                        multi_link_msg += (
+                            f"{service_label(service)}: "
+                            f"<code>{escape(result['link'])}</code>\n"
                         )
                 multi_link_msg = multi_link_msg.strip()
                 link = None

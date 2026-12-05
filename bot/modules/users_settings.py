@@ -37,6 +37,7 @@ from ..helper.ext_utils.status_utils import (
     get_readable_file_size,
     get_readable_time,
 )
+from ..helper.mirror_leech_utils.uphoster_utils.common import service_label
 from ..helper.telegram_helper.button_build import ButtonMaker
 from ..helper.telegram_helper.prompt import STOP, ask_in_pm
 from ..helper.telegram_helper.tg_utils import chat_info
@@ -79,6 +80,10 @@ uphoster_options = [
     "DEVUPLOADS_FOLDER",
     "VIKINGFILE_HASH",
     "VIKINGFILE_FOLDER",
+    "FILEN_EMAIL",
+    "FILEN_PASSWORD",
+    "FILEN_API_KEY",
+    "FILEN_FOLDER",
 ]
 rclone_options = ["RCLONE_CONFIG", "RCLONE_PATH", "RCLONE_FLAGS"]
 gdrive_options = ["TOKEN_PICKLE", "GDRIVE_ID", "INDEX_URL", "DRIVE_CAT"]
@@ -383,6 +388,26 @@ Here I will explain how to use mltb.* which is reference to files you want to wo
         "VikingFile folder name/path. Leave empty to upload to root.",
         "<i>Send your VikingFile folder name/path. Leave empty to upload to root.</i> \n┖ <b>Time Left :</b> <code>60 sec</code>",
     ),
+    "FILEN_EMAIL": (
+        "String",
+        "Filen account email. Your own email, password and API key are used together instead of the owner's.",
+        "<i>Send your Filen account email.</i> \n┖ <b>Time Left :</b> <code>60 sec</code>",
+    ),
+    "FILEN_PASSWORD": (
+        "String",
+        "Filen account password, in plain text. The bot obscures it before handing it to rclone.",
+        "<i>Send your Filen account password.</i> \n┖ <b>Time Left :</b> <code>60 sec</code>",
+    ),
+    "FILEN_API_KEY": (
+        "String",
+        "Filen API key. Get it with the Filen CLI command <code>export-api-key</code>.",
+        "<i>Send your Filen API key.</i> \n┖ <b>Time Left :</b> <code>60 sec</code>",
+    ),
+    "FILEN_FOLDER": (
+        "String",
+        "Filen folder path for uploads, such as <code>Uploads/WZ</code>. Leave empty to upload to the drive root.",
+        "<i>Send your Filen folder path. Leave empty to upload to the drive root.</i> \n┖ <b>Time Left :</b> <code>60 sec</code>",
+    ),
     "MEGA_EMAIL": (
         "String",
         "Your Mega.nz account email for per-user Mega downloads & uploads.",
@@ -664,13 +689,14 @@ async def get_user_settings(from_user, stype="main"):
         buttons.data_button("PixelDrain Tools", f"userset {user_id} pixeldrain")
         buttons.data_button("DevUploads Tools", f"userset {user_id} devuploads")
         buttons.data_button("VikingFile Tools", f"userset {user_id} vikingfile")
+        buttons.data_button("Filen Tools", f"userset {user_id} filen")
         buttons.data_button("Back", f"userset {user_id} back", "footer")
         buttons.data_button(
             "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
         )
         btns = buttons.build_menu(2)
 
-        destinations = [s.capitalize() for s in uphoster_service.split(",")]
+        destinations = [service_label(s) for s in uphoster_service.split(",")]
         text = f"""⌬ <b>Uphoster Settings :</b>
 ┟ <b>Name</b> → {user_name}
 ┃
@@ -776,6 +802,44 @@ async def get_user_settings(from_user, stype="main"):
 ┃
 ┠ <b>VikingFile Hash</b> → <code>{vfkey}</code>
 ┖ <b>VikingFile Folder</b> → <code>{vffolder}</code>"""
+
+    elif stype == "filen":
+        buttons.data_button("Filen Email", f"userset {user_id} menu FILEN_EMAIL")
+        buttons.data_button(
+            "Filen Password", f"userset {user_id} menu FILEN_PASSWORD"
+        )
+        buttons.data_button("Filen API Key", f"userset {user_id} menu FILEN_API_KEY")
+        buttons.data_button("Filen Folder", f"userset {user_id} menu FILEN_FOLDER")
+        buttons.data_button("Back", f"userset {user_id} back uphoster", "footer")
+        buttons.data_button(
+            "Close", f"userset {user_id} close", "footer", style=ButtonStyle.DANGER
+        )
+        btns = buttons.build_menu(1)
+
+        fn_email = user_dict.get("FILEN_EMAIL", "")
+        fn_pass = user_dict.get("FILEN_PASSWORD", "")
+        fn_key = user_dict.get("FILEN_API_KEY", "")
+        if fn_email:
+            fn_status = (
+                "✓ Own Account" if fn_pass and fn_key else "❌ Own Account Incomplete"
+            )
+        elif Config.FILEN_EMAIL and Config.FILEN_PASSWORD and Config.FILEN_API_KEY:
+            fn_status = "✓ Owner's Account"
+        else:
+            fn_status = "❌ Not Configured"
+        fn_folder = (
+            user_dict.get("FILEN_FOLDER") or Config.FILEN_FOLDER or "None (Root)"
+        )
+        text = f"""⌬ <b>Filen Settings :</b>
+┟ <b>Name</b> → {user_name}
+┃
+┠ <b>Status</b> → {fn_status}
+┠ <b>Filen Email</b> → <code>{escape(fn_email) if fn_email else "None"}</code>
+┠ <b>Filen Password</b> → <code>{_mask_secret(fn_pass)}</code>
+┠ <b>Filen API Key</b> → <code>{_mask_secret(fn_key)}</code>
+┖ <b>Filen Folder</b> → <code>{escape(fn_folder)}</code>
+
+<i>Filen uploads run through rclone, which cannot make share links. The task result shows the path in your Filen drive.</i>"""
 
     elif stype == "gofile":
         buttons.data_button("Gofile Token", f"userset {user_id} menu GOFILE_TOKEN")
@@ -1701,6 +1765,14 @@ async def set_option(_, message, option, rfunc):
     await database.update_user_data(user_id)
 
 
+def _mask_secret(value):
+    if not value:
+        return "None"
+    if len(value) > 6:
+        return value[:2] + "*" * (len(value) - 4) + value[-2:]
+    return "****"
+
+
 async def get_menu(option, message, user_id):
     handler_dict[user_id] = False
     user_dict = user_data.get(user_id, {})
@@ -1777,6 +1849,8 @@ async def get_menu(option, message, user_id):
     val = user_dict.get(option)
     if option == "USER_SESSION":
         val = "<b>Exists</b>" if val else None
+    elif option in ("FILEN_PASSWORD", "FILEN_API_KEY"):
+        val = f"<code>{_mask_secret(val)}</code>" if val else None
     elif option in file_dict and await aiopath.exists(file_dict[option]):
         val = "<b>Exists</b>"
     elif option == "LEECH_SPLIT_SIZE":
@@ -1902,6 +1976,8 @@ _USERS_DUMP_SKIP = {
     "VERIFY_TOKEN",
     "MEGA_PASSWORD",
     "SEEDR_PASSWORD",
+    "FILEN_PASSWORD",
+    "FILEN_API_KEY",
 }
 
 
@@ -1984,6 +2060,7 @@ async def edit_user_settings(client, query):
         "pixeldrain",
         "devuploads",
         "vikingfile",
+        "filen",
         "ffset",
         "advanced",
         "gdrive",
@@ -2067,10 +2144,12 @@ async def edit_user_settings(client, query):
             "pixeldrain",
             "devuploads",
             "vikingfile",
+            "filecloud24",
+            "filen",
         ]:
             state = "✓" if service in selected_services else ""
             buttons.data_button(
-                f"{service.capitalize()} {state}",
+                f"{service_label(service)} {state}",
                 f"userset {user_id} uphoster_destinations {service}",
             )
 

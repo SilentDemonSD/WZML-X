@@ -2,6 +2,12 @@ from io import BufferedReader
 from json import loads as json_loads
 from pathlib import Path
 
+SERVICE_LABELS = {"filecloud24": "FileCloud24"}
+
+
+def service_label(service):
+    return SERVICE_LABELS.get(service, service.capitalize())
+
 
 class ProgressFileReader(BufferedReader):
     def __init__(self, filename, read_callback=None):
