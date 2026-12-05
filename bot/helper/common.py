@@ -489,6 +489,15 @@ class TaskConfig:
                                 or Config.PIXELDRAIN_KEY
                             ):
                                 raise ValueError("No PixelDrain Key Found!")
+                        elif service == "filen":
+                            from .mirror_leech_utils.uphoster_utils.uploaders_utils.filen_uploader import (
+                                filen_credentials,
+                            )
+
+                            if not all(filen_credentials(self.user_dict)[:3]):
+                                raise ValueError(
+                                    "Filen email, password and API key are required!"
+                                )
                     self.up_dest = "Uphoster"
 
             if not self.up_dest:
