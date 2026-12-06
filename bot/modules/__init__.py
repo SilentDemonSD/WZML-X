@@ -33,6 +33,7 @@ from .mirror_leech import (
     nzb_leech,
     nzb_mirror,
     seedr_link,
+    stream_list_pages,
     uphoster,
 )
 from .restart import (
@@ -95,6 +96,7 @@ __all__ = [
     "nzb_leech",
     "nzb_mirror",
     "seedr_link",
+    "stream_list_pages",
     "restart_bot",
     "restart_notification",
     "confirm_restart",

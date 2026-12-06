@@ -37,6 +37,7 @@ from ..helper.ext_utils.status_utils import (
     get_readable_file_size,
     get_readable_time,
 )
+from ..helper.mirror_leech_utils.uphoster_utils.common import service_label
 from ..helper.telegram_helper.button_build import ButtonMaker
 from ..helper.telegram_helper.prompt import STOP, ask_in_pm
 from ..helper.telegram_helper.tg_utils import chat_info
@@ -670,7 +671,7 @@ async def get_user_settings(from_user, stype="main"):
         )
         btns = buttons.build_menu(2)
 
-        destinations = [s.capitalize() for s in uphoster_service.split(",")]
+        destinations = [service_label(s) for s in uphoster_service.split(",")]
         text = f"""⌬ <b>Uphoster Settings :</b>
 ┟ <b>Name</b> → {user_name}
 ┃
@@ -2067,10 +2068,11 @@ async def edit_user_settings(client, query):
             "pixeldrain",
             "devuploads",
             "vikingfile",
+            "filecloud24",
         ]:
             state = "✓" if service in selected_services else ""
             buttons.data_button(
-                f"{service.capitalize()} {state}",
+                f"{service_label(service)} {state}",
                 f"userset {user_id} uphoster_destinations {service}",
             )
 

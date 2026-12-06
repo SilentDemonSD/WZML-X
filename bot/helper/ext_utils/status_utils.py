@@ -238,7 +238,7 @@ async def get_readable_message(sid, is_user, page_no=1, status="All", page_step=
         msg += f"<b>{index + start_position}.</b> "
         msg += f"<b><i>{escape(f'{task.name()}')}</i></b>"
         if task.listener.subname:
-            msg += f"\n┖ <b>Sub Name</b> → <i>{task.listener.subname}</i>"
+            msg += f"\n┖ <b>Sub Name</b> → <i>{escape(task.listener.subname)}</i>"
         elapsed = time() - task.listener.message.date.timestamp()
 
         msg += f"\n\n<b>Task By {task.listener.message.from_user.mention(style='html')} </b> ( #ID{task.listener.message.from_user.id} )"
@@ -294,7 +294,7 @@ async def get_readable_message(sid, is_user, page_no=1, status="All", page_step=
                 task.listener.is_torrent
                 or task.listener.is_qbit
                 or task.listener.is_nzb
-            ):
+            ) and not getattr(task.listener, "stream_leech", False):
                 msg += f"\n┠ <b>Select</b> → /{BotCommands.SelectCommand[1]}_{task.gid()[:8]}"
 
         msg += f"\n<b>┖ Stop</b> → <i>/{BotCommands.CancelTaskCommand[1]}_{task.gid()[:8]}</i>\n\n"

@@ -54,6 +54,15 @@ from ..helper.mirror_leech_utils.download_utils.jd_download import add_jd_downlo
 from ..helper.mirror_leech_utils.download_utils.mega_download import add_mega_download
 from ..helper.mirror_leech_utils.download_utils.nzb_downloader import add_nzb
 from ..helper.mirror_leech_utils.download_utils.qbit_download import add_qb_torrent
+from ..helper.mirror_leech_utils.stream_leech import (
+    STREAM_BATCH_USAGE,
+    STREAM_BLOCKED_ARGS,
+    STREAM_PICK_USAGE,
+    parse_stream_batch,
+    parse_stream_pick,
+    stream_list_page,
+    stream_lists,
+)
 from ..helper.mirror_leech_utils.download_utils.rclone_download import (
     add_rclone_download,
 )
@@ -68,9 +77,11 @@ from ..helper.mirror_leech_utils.download_utils.telegram_download import (
 )
 from ..helper.telegram_helper.button_build import ButtonMaker
 from ..helper.telegram_helper.bot_commands import BotCommands
+from ..helper.telegram_helper.filters import CustomFilters
 from ..helper.telegram_helper.message_utils import (
     auto_delete_message,
     delete_links,
+    delete_message,
     edit_message,
     get_tg_link_message,
     send_message,
@@ -155,6 +166,8 @@ class Mirror(TaskListener):
             "-ad": False,
             "-yt": False,
             "-seedr": False,
+            "-sl": False,
+            "-sb": 0,
             "-i": 0,
             "-sp": 0,
             "link": "",
@@ -200,8 +213,39 @@ class Mirror(TaskListener):
             await send_message(self.message, "FFmpeg commands are currently disabled.")
             return
 
+        sb_given = bool(args["-sb"]) or "-sb" in input_list[1:]
+        if sb_given and not args["-sl"]:
+            await send_message(self.message, "-sb only works together with -sl.")
+            return
+
+        if args["-sl"]:
+            if not (self.is_qbit and self.is_leech):
+                await send_message(
+                    self.message,
+                    "Smart leech (-sl) only works with qBittorrent leech.",
+                )
+                return
+            if blocked := [arg for arg in STREAM_BLOCKED_ARGS if args.get(arg)]:
+                await send_message(
+                    self.message,
+                    f"Smart leech (-sl) can't be used with: {', '.join(blocked)}",
+                )
+                return
+            try:
+                self.stream_pick = parse_stream_pick(args["-sl"])
+            except ValueError:
+                await send_message(self.message, STREAM_PICK_USAGE)
+                return
+            if sb_given:
+                try:
+                    self.stream_batch = parse_stream_batch(args["-sb"])
+                except ValueError:
+                    await send_message(self.message, STREAM_BATCH_USAGE)
+                    return
+
         self.select = args["-s"]
         self.seed = args["-d"]
+        self.stream_leech = bool(args["-sl"])
         self.name = args["-n"]
         self.up_dest = args["-up"]
         self.dump_dest = args["-ud"]
@@ -601,6 +645,30 @@ async def nzb_mirror(client, message):
 
 async def leech(client, message):
     bot_loop.create_task(Mirror(client, message, is_leech=True).new_event())
+
+
+@new_task
+async def stream_list_pages(_, query):
+    data = query.data.split()
+    if query.from_user.id != int(data[1]) and not await CustomFilters.sudo("", query):
+        await query.answer("Not Yours!", show_alert=True)
+        return
+    if data[3] == "close":
+        await query.answer()
+        stream_lists.pop(data[2], None)
+        await delete_message(query.message)
+        return
+    if data[3] == "pin":
+        await query.answer()
+        return
+    text, buttons = stream_list_page(data[2], int(data[3]))
+    if text is None:
+        await query.answer(
+            "This list has expired, send -sl list again.", show_alert=True
+        )
+        return
+    await query.answer()
+    await edit_message(query.message, text, buttons)
 
 
 async def qb_leech(client, message):

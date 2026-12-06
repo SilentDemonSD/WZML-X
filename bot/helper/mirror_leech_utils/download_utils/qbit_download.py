@@ -17,6 +17,8 @@ from ...ext_utils.bot_utils import bt_selection_buttons
 from ...ext_utils.task_manager import check_running_tasks
 from ...listeners.qbit_listener import on_download_start
 from ...mirror_leech_utils.status_utils.qbit_status import QbittorrentStatus
+from ...mirror_leech_utils.status_utils.stream_leech_status import StreamLeechStatus
+from ...mirror_leech_utils.stream_leech import StreamLeech, stream_add_options
 from ...telegram_helper.message_utils import (
     send_message,
     delete_message,
@@ -48,7 +50,8 @@ async def add_qb_torrent(listener, path, ratio, seed_time):
         return
     try:
         form = AddFormBuilder.with_client(TorrentManager.qbittorrent)
-        if await aiopath.exists(listener.link):
+        is_torrent_file = await aiopath.exists(listener.link)
+        if is_torrent_file:
             async with aiopen(listener.link, "rb") as f:
                 data = await f.read()
                 form = form.include_file(data)
@@ -58,6 +61,8 @@ async def add_qb_torrent(listener, path, ratio, seed_time):
         add_to_queue, event = await check_running_tasks(listener)
         if add_to_queue:
             form = form.stopped(add_to_queue)
+        if listener.stream_leech:
+            form = stream_add_options(form, is_torrent_file)
         if ratio:
             form = form.ratio_limit(ratio)
         if seed_time:
@@ -130,6 +135,29 @@ async def add_qb_torrent(listener, path, ratio, seed_time):
             await send_message(listener.message, msg, SBUTTONS)
         elif listener.multi <= 1 and not listener.is_rss:
             await send_status_message(listener.message)
+
+        if listener.stream_leech:
+            stream = StreamLeech(listener, ext_hash)
+            try:
+                ready = await stream.prepare()
+            except Exception as e:
+                LOGGER.error(f"Smart leech setup failed: {e}", exc_info=True)
+                await stream.fail(f"Smart leech setup failed: {e}")
+                return
+            if ready is None:
+                return
+            if ready:
+                async with task_dict_lock:
+                    if listener.is_cancelled:
+                        return
+                    task_dict[listener.mid] = StreamLeechStatus(
+                        listener, stream, queued=add_to_queue
+                    )
+            else:
+                listener.stream_leech = False
+                LOGGER.info(f"Smart leech skipped, single file: {tor_info.name}")
+            if not add_to_queue:
+                await TorrentManager.qbittorrent.torrents.start([ext_hash])
 
         if event is not None:
             if not event.is_set():

@@ -252,6 +252,7 @@ def arg_parser(items, arg_base):
         "-ad",
         "-seedr",
         "-fwd",
+        "-sl",
     }
     if Config.DISABLE_BULK and "-b" in items:
         arg_base["-b"] = False

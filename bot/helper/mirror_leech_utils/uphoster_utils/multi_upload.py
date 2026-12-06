@@ -4,6 +4,9 @@ from logging import getLogger
 from bot.helper.mirror_leech_utils.uphoster_utils.uploaders_utils.devuploads_uploader import (
     DevUploadsUpload,
 )
+from bot.helper.mirror_leech_utils.uphoster_utils.uploaders_utils.filecloud24_uploader import (
+    FileCloud24Upload,
+)
 from bot.helper.mirror_leech_utils.uphoster_utils.uploaders_utils.vikingfile_uploader import (
     VikingFileUpload,
 )
@@ -17,6 +20,8 @@ from bot.helper.mirror_leech_utils.uphoster_utils.uploaders_utils.pixeldrain_upl
     PixelDrainUpload,
 )
 
+from bot.helper.mirror_leech_utils.uphoster_utils.common import service_label
+
 LOGGER = getLogger(__name__)
 
 SERVICE_MAP = {
@@ -25,6 +30,7 @@ SERVICE_MAP = {
     "pixeldrain": PixelDrainUpload,
     "devuploads": DevUploadsUpload,
     "vikingfile": VikingFileUpload,
+    "filecloud24": FileCloud24Upload,
 }
 
 
@@ -79,7 +85,7 @@ class MultiUphosterUpload:
             "mime_type": mime_type,
             "dir_id": dir_id,
         }
-        LOGGER.info(f"{service.capitalize()} Upload Complete: {link}")
+        LOGGER.info(f"{service_label(service)} Upload Complete: {link}")
         await self._check_completion()
 
     async def on_upload_error(self, service, error):
@@ -87,7 +93,7 @@ class MultiUphosterUpload:
             return
         self.results[service] = {"error": error}
         self.failed.append(service)
-        LOGGER.error(f"{service.capitalize()} Upload Failed: {error}")
+        LOGGER.error(f"{service_label(service)} Upload Failed: {error}")
         await self._check_completion()
 
     async def _check_completion(self):

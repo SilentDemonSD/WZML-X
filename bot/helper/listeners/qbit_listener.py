@@ -73,12 +73,18 @@ async def _stop_duplicate(tor):
 @new_task
 async def _size_check(tor, tag):
     if task := await get_task_by_gid(tor.hash[:12]):
-        if task.listener.select and not task.listener.files_selected:
+        if (task.listener.select and not task.listener.files_selected) or (
+            task.listener.stream_leech and not task.listener.stream
+        ):
             if tag in qb_torrents:
                 qb_torrents[tag]["size_check"] = False
             return
-        task.listener.size = tor.size
-        mmsg = await limit_checker(task.listener)
+        if stream := task.listener.stream:
+            task.listener.size = stream.total_size
+            mmsg = await limit_checker(task.listener, storage_size=stream.max_size)
+        else:
+            task.listener.size = tor.size
+            mmsg = await limit_checker(task.listener)
         if mmsg:
             await _on_download_error(mmsg, tor, is_limit=True)
 
@@ -88,6 +94,9 @@ async def _on_download_complete(tor):
     ext_hash = tor.hash
     tag = tor.tags[0]
     if task := await get_task_by_gid(ext_hash[:12]):
+        if task.listener.stream:
+            await task.listener.stream.on_file_complete()
+            return
         if not task.listener.seed:
             await TorrentManager.qbittorrent.torrents.stop([ext_hash])
         if task.listener.select:

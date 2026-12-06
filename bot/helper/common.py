@@ -140,6 +140,10 @@ class TaskConfig:
         self.files_selected = False
         self.seed = False
         self.join = False
+        self.stream_leech = False
+        self.stream_pick = None
+        self.stream_batch = 1
+        self.stream = None
         self.private_link = False
         self.stop_duplicate = False
         self.sample_video = False
@@ -1330,24 +1334,29 @@ class TaskConfig:
                 else:
                     self.subsize = f_size
                     self.subname = file_
-                parts = -(-f_size // self.split_size)
-                if self.equal_splits:
-                    split_size = (f_size // parts) + (f_size % parts)
-                else:
-                    split_size = self.split_size
-                if not self.as_doc and (await get_document_type(f_path))[0]:
-                    self.progress = True
-                    res = await ffmpeg.split(f_path, file_, parts, split_size)
-                else:
-                    self.progress = False
-                    res = await split_file(f_path, split_size, self)
-                if self.is_cancelled:
+                if not await self.split_one(ffmpeg, f_path, f_size, file_):
                     return False
-                if res or f_size >= self.max_split_size:
-                    try:
-                        await remove(f_path)
-                    except Exception:
-                        self.is_cancelled = True
+
+    async def split_one(self, ffmpeg, f_path, f_size, file_):
+        parts = -(-f_size // self.split_size)
+        if self.equal_splits:
+            split_size = (f_size // parts) + (f_size % parts)
+        else:
+            split_size = self.split_size
+        if not self.as_doc and (await get_document_type(f_path))[0]:
+            self.progress = True
+            res = await ffmpeg.split(f_path, file_, parts, split_size)
+        else:
+            self.progress = False
+            res = await split_file(f_path, split_size, self)
+        if self.is_cancelled:
+            return False
+        if res or f_size >= self.max_split_size:
+            try:
+                await remove(f_path)
+            except Exception:
+                self.is_cancelled = True
+        return True
 
     def parse_metadata_string(self, metadata_str):
         return self.metadata_processor.parse_string(metadata_str)

@@ -67,6 +67,9 @@ async def select(_, message):
     ):
         await send_message(message, "This task is not for you!")
         return
+    if getattr(task.listener, "stream_leech", False):
+        await send_message(message, "File selection isn't available in smart leech.")
+        return
     if not iscoroutinefunction(task.status):
         await send_message(message, "The task has finished the download stage!")
         return

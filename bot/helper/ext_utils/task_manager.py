@@ -168,7 +168,7 @@ async def start_from_queued():
                     await start_dl_from_queued(mid)
 
 
-async def limit_checker(listener, yt_playlist=0):
+async def limit_checker(listener, yt_playlist=0, storage_size=None):
     LOGGER.info("Checking Size Limit...")
     if await CustomFilters.sudo("", listener.message):
         LOGGER.info("SUDO User. Skipping Size Limit...")
@@ -221,7 +221,9 @@ async def limit_checker(listener, yt_playlist=0):
         if Config.STORAGE_LIMIT and not listener.is_clone:
             limit = Config.STORAGE_LIMIT * 1024**3
             if not await check_storage_threshold(
-                size, limit, any([listener.compress, listener.extract])
+                storage_size or size,
+                limit,
+                any([listener.compress, listener.extract]),
             ):
                 limit_exceeded = f"┠ <b>Threshold Storage Limit</b> → {get_readable_file_size(limit)}"
 

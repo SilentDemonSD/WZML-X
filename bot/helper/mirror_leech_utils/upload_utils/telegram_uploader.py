@@ -68,6 +68,7 @@ class TelegramUploader:
         self._error = ""
         self._upload_seq = []
         self._msg_to_seq = {}
+        self.finalized = False
 
     async def _user_settings(self):
         settings_map = {
@@ -455,13 +456,14 @@ class TelegramUploader:
             if not self._listener.is_cancelled and await aiopath.exists(path_to_clean):
                 await remove(path_to_clean)
 
-    async def upload(self):
+    async def prepare(self):
         await self._user_settings()
-        res = await self._msg_to_reply()
-        if not res:
+        return await self._msg_to_reply()
+
+    async def upload(self):
+        if not await self.prepare():
             return
         upload_tasks = []
-        seq_idx = 0
         for dirpath, _, files in natsorted(await sync_to_async(walk, self._path)):
             if dirpath.strip().endswith("/yt-dlp-thumb"):
                 continue
@@ -470,59 +472,76 @@ class TelegramUploader:
                 await rmtree(dirpath, ignore_errors=True)
                 continue
             for file_ in natsorted(files):
-                self._error = ""
-                f_path = ospath.join(dirpath, file_)
-                if not await aiopath.exists(f_path):
-                    LOGGER.error(f"{f_path} not exists! Continue uploading!")
-                    continue
-                try:
-                    f_size = await aiopath.getsize(f_path)
-                    self._total_files += 1
-                    if f_size == 0:
-                        LOGGER.warning(f"{f_path} size is zero, skipping")
-                        self._corrupted += 1
-                        if not self._listener.is_cancelled:
-                            await remove(f_path)
-                        continue
-                    if self._listener.is_cancelled:
-                        return
-                    if self._last_msg_in_group:
-                        group_lists = [
-                            x for v in self._media_dict.values() for x in v.keys()
-                        ]
-                        match = re_match(r".+(?=\.0*\d+$)|.+(?=\.part\d+\..+$)", f_path)
-                        if not match or match and match.group(0) not in group_lists:
-                            for key, value in list(self._media_dict.items()):
-                                for subkey, msgs in list(value.items()):
-                                    if len(msgs) > 1:
-                                        await self._send_media_group(subkey, key, msgs)
-                    if self._listener.transmission_mode == "both":
-                        self._user_session = f_size > 2097152000
-                    elif (
-                        not self._user_session
-                        and f_size > 2097152000
-                        and TgClient.user is not None
-                    ):
-                        self._user_session = True
-                    self._last_msg_in_group = False
-                    self._upload_seq.append(None)
-                    task = ensure_future(
-                        self._upload_file_task(
-                            file_, f_path, dirpath, self._user_session, seq_idx
-                        )
-                    )
-                    upload_tasks.append(task)
-                    if not Config.USE_HYPER:
-                        await task
-                    seq_idx += 1
-                    if self._listener.is_cancelled:
-                        return
-                except Exception as err:
-                    LOGGER.error(f"{err}. Path: {f_path}", exc_info=True)
-                    self._error = str(err)
-                    self._corrupted += 1
-                    if self._listener.is_cancelled:
-                        return
+                if not await self.add_file(dirpath, file_, upload_tasks):
+                    return
+        await self.finish(upload_tasks)
+
+    async def upload_files(self, dirpath, files):
+        upload_tasks = []
+        for file_ in natsorted(files):
+            if not await self.add_file(dirpath, file_, upload_tasks):
+                break
+        if upload_tasks:
+            results = await gather(*upload_tasks, return_exceptions=True)
+            for r in results:
+                if isinstance(r, Exception):
+                    LOGGER.error(f"Upload task error: {r}")
+
+    async def add_file(self, dirpath, file_, upload_tasks):
+        self._error = ""
+        f_path = ospath.join(dirpath, file_)
+        if not await aiopath.exists(f_path):
+            LOGGER.error(f"{f_path} not exists! Continue uploading!")
+            return True
+        try:
+            f_size = await aiopath.getsize(f_path)
+            self._total_files += 1
+            if f_size == 0:
+                LOGGER.warning(f"{f_path} size is zero, skipping")
+                self._corrupted += 1
+                if not self._listener.is_cancelled:
+                    await remove(f_path)
+                return True
+            if self._listener.is_cancelled:
+                return False
+            if self._last_msg_in_group:
+                group_lists = [x for v in self._media_dict.values() for x in v.keys()]
+                match = re_match(r".+(?=\.0*\d+$)|.+(?=\.part\d+\..+$)", f_path)
+                if not match or match and match.group(0) not in group_lists:
+                    for key, value in list(self._media_dict.items()):
+                        for subkey, msgs in list(value.items()):
+                            if len(msgs) > 1:
+                                await self._send_media_group(subkey, key, msgs)
+            if self._listener.transmission_mode == "both":
+                self._user_session = f_size > 2097152000
+            elif (
+                not self._user_session
+                and f_size > 2097152000
+                and TgClient.user is not None
+            ):
+                self._user_session = True
+            self._last_msg_in_group = False
+            seq_idx = len(self._upload_seq)
+            self._upload_seq.append(None)
+            task = ensure_future(
+                self._upload_file_task(
+                    file_, f_path, dirpath, self._user_session, seq_idx
+                )
+            )
+            upload_tasks.append(task)
+            if not Config.USE_HYPER:
+                await task
+            if self._listener.is_cancelled:
+                return False
+        except Exception as err:
+            LOGGER.error(f"{err}. Path: {f_path}", exc_info=True)
+            self._error = str(err)
+            self._corrupted += 1
+            if self._listener.is_cancelled:
+                return False
+        return True
+
+    async def finish(self, upload_tasks):
         if upload_tasks:
             results = await gather(*upload_tasks, return_exceptions=True)
             for r in results:
@@ -546,6 +565,7 @@ class TelegramUploader:
             }
         if self._listener.is_cancelled:
             return
+        self.finalized = True
         if self._total_files == 0:
             await self._listener.on_upload_error(
                 "No files to upload. In case you have filled EXCLUDED_EXTENSIONS, then check if all files have those extensions or not."

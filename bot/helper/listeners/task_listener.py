@@ -57,6 +57,7 @@ from ..mirror_leech_utils.status_utils.telegram_status import TelegramStatus
 from ..mirror_leech_utils.status_utils.yt_status import YtStatus
 from ..mirror_leech_utils.upload_utils.telegram_uploader import TelegramUploader
 from ..mirror_leech_utils.youtube_utils.youtube_upload import YouTubeUpload
+from ..mirror_leech_utils.uphoster_utils.common import service_label
 from ..telegram_helper.button_build import ButtonMaker
 from ..telegram_helper.message_utils import (
     delete_links,
@@ -564,11 +565,11 @@ class TaskListener(TaskConfig):
                 for service, result in link.items():
                     if "error" in result:
                         multi_link_msg += (
-                            f"{service.capitalize()}: Error - {result['error']}\n"
+                            f"{service_label(service)}: Error - {result['error']}\n"
                         )
                     elif result.get("link"):
                         multi_links.append(
-                            (f"{service.capitalize()} Link", result["link"])
+                            (f"{service_label(service)} Link", result["link"])
                         )
                 multi_link_msg = multi_link_msg.strip()
                 link = None
@@ -734,12 +735,13 @@ class TaskListener(TaskConfig):
         if self.thumb and await aiopath.exists(self.thumb):
             await remove(self.thumb)
 
-    async def on_upload_error(self, error):
+    async def on_upload_error(self, error, notify=True):
         async with task_dict_lock:
             if self.mid in task_dict:
                 del task_dict[self.mid]
             count = len(task_dict)
-        await send_message(self.message, f"{self.tag} {escape(str(error))}")
+        if notify:
+            await send_message(self.message, f"{self.tag} {escape(str(error))}")
         await delete_links(self.message)
         if count == 0:
             await self.clean()
