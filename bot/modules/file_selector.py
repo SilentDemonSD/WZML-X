@@ -67,6 +67,12 @@ async def select(_, message):
     ):
         await send_message(message, "This task is not for you!")
         return
+    if task.listener.disk_limit:
+        await send_message(
+            message,
+            "A task with -dl chooses its files before it starts. Send the command again with -s!",
+        )
+        return
     if not iscoroutinefunction(task.status):
         await send_message(message, "The task has finished the download stage!")
         return
@@ -137,7 +143,9 @@ async def confirm_selection(_, query):
         await query.answer()
         id_ = data[3]
         task.listener.files_selected = True
-        if hasattr(task, "seeding"):
+        if task.listener.file_runner:
+            pass  # QbitFileRunner reads the selection, checks the limits and starts
+        elif hasattr(task, "seeding"):
             if task.listener.is_qbit:
                 tor_info = (
                     await TorrentManager.qbittorrent.torrents.info(hashes=[id_])
@@ -189,3 +197,19 @@ async def confirm_selection(_, query):
     else:
         await delete_message(message)
         await task.cancel_task()
+
+
+@new_task
+async def confirm_disk_limit(_, query):
+    """Answer to the question if a too small -dl should be increased."""
+    data = query.data.split()
+    task = await get_task_by_gid(data[1])
+    if task is None or not task.listener.file_runner:
+        await query.answer("This task has been cancelled!", show_alert=True)
+        await delete_message(query.message)
+        return
+    if query.from_user.id != task.listener.user_id:
+        await query.answer("This task is not for you!", show_alert=True)
+        return
+    await query.answer()
+    task.listener.file_runner.answer_limit(data[2] == "raise")

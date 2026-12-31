@@ -138,6 +138,8 @@ class TaskConfig:
         self.compress = False
         self.select = False
         self.files_selected = False
+        self.disk_limit = 0
+        self.file_runner = None
         self.seed = False
         self.join = False
         self.private_link = False

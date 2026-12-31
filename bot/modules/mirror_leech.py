@@ -2,6 +2,7 @@ from ast import literal_eval
 from asyncio import sleep
 from base64 import b64encode
 from html import escape
+from math import inf
 from os import path as ospath
 from re import match as re_match
 from time import time
@@ -16,6 +17,7 @@ from ..helper.ext_utils.bot_utils import (
     COMMAND_USAGE,
     arg_parser,
     get_content_type,
+    get_size_bytes,
     new_task,
     sync_to_async,
 )
@@ -112,6 +114,35 @@ class Mirror(TaskListener):
         self.is_seedr = is_seedr
         self.is_uphoster = is_uphoster
 
+    def _set_disk_limit(self, args):
+        """-dl: leech a torrent file by file, without a size as much at once as the
+        disk can hold. Returns an error text or None."""
+        if not (self.is_qbit and self.is_leech):
+            return f"-dl works only with /{BotCommands.QbLeechCommand[0]}!"
+        clash = [
+            flag
+            for flag in ("-d", "-z", "-e", "-j", "-m", "-yt", "-ad", "-seedr")
+            if args[flag]
+        ]
+        if clash:
+            return (
+                f"-dl cannot be used with {', '.join(clash)}, "
+                "because the files are never on the disk together!"
+            )
+        if not args["-dl"].strip():
+            self.disk_limit = inf
+            return None
+        try:
+            self.disk_limit = get_size_bytes(args["-dl"])
+        except (ValueError, OverflowError):
+            self.disk_limit = 0
+        if self.disk_limit <= 0:
+            return (
+                "Write the size with a unit after -dl, or no size for no limit. "
+                "Example: -dl 10gb"
+            )
+        return None
+
     async def new_event(self):
         if self.is_leech:
             if Config.DISABLE_LEECH:
@@ -173,6 +204,7 @@ class Mirror(TaskListener):
             "-cv": "",
             "-ns": "",
             "-tl": "",
+            "-dl": "",
             "-ff": set(),
         }
 
@@ -199,6 +231,11 @@ class Mirror(TaskListener):
         if Config.DISABLE_FF_MODE and args.get("-ff"):
             await send_message(self.message, "FFmpeg commands are currently disabled.")
             return
+
+        if "-dl" in input_list:
+            if error := self._set_disk_limit(args):
+                await send_message(self.message, error)
+                return
 
         self.select = args["-s"]
         self.seed = args["-d"]
@@ -414,6 +451,13 @@ class Mirror(TaskListener):
                 self.message, COMMAND_USAGE["mirror"][0], COMMAND_USAGE["mirror"][1]
             )
             await self.remove_from_same_dir()
+            await delete_links(self.message)
+            return
+
+        if self.disk_limit and file_ is not None:
+            await send_message(
+                self.message, "-dl works only with a torrent link or file!"
+            )
             await delete_links(self.message)
             return
 

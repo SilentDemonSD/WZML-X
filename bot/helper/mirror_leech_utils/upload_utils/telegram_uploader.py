@@ -63,11 +63,13 @@ class TelegramUploader:
         self._media_group = False
         self._is_private = False
         self._sent_msg = None
+        self._first_msg = None
         self._user_session = self._listener.transmission_mode in ("user", "both")
         self._hu: HypertgUpload | None = None
         self._error = ""
         self._upload_seq = []
         self._msg_to_seq = {}
+        self._sent_links = {}
 
     async def _user_settings(self):
         settings_map = {
@@ -456,13 +458,20 @@ class TelegramUploader:
                 await remove(path_to_clean)
 
     async def upload(self):
+        if await self.prepare() and await self.upload_path(self._path):
+            await self.finish()
+
+    async def prepare(self):
         await self._user_settings()
-        res = await self._msg_to_reply()
-        if not res:
-            return
+        ready = await self._msg_to_reply()
+        self._first_msg = self._sent_msg
+        return ready
+
+    async def upload_path(self, path):
+        """Upload every file under path. May be called again with another path
+        before finish(). Returns False when the task was cancelled."""
         upload_tasks = []
-        seq_idx = 0
-        for dirpath, _, files in natsorted(await sync_to_async(walk, self._path)):
+        for dirpath, _, files in natsorted(await sync_to_async(walk, path)):
             if dirpath.strip().endswith("/yt-dlp-thumb"):
                 continue
             if dirpath.strip().endswith("_mltbss"):
@@ -485,7 +494,7 @@ class TelegramUploader:
                             await remove(f_path)
                         continue
                     if self._listener.is_cancelled:
-                        return
+                        return False
                     if self._last_msg_in_group:
                         group_lists = [
                             x for v in self._media_dict.values() for x in v.keys()
@@ -505,6 +514,7 @@ class TelegramUploader:
                     ):
                         self._user_session = True
                     self._last_msg_in_group = False
+                    seq_idx = len(self._upload_seq)
                     self._upload_seq.append(None)
                     task = ensure_future(
                         self._upload_file_task(
@@ -514,15 +524,14 @@ class TelegramUploader:
                     upload_tasks.append(task)
                     if not Config.USE_HYPER:
                         await task
-                    seq_idx += 1
                     if self._listener.is_cancelled:
-                        return
+                        return False
                 except Exception as err:
                     LOGGER.error(f"{err}. Path: {f_path}", exc_info=True)
                     self._error = str(err)
                     self._corrupted += 1
                     if self._listener.is_cancelled:
-                        return
+                        return False
         if upload_tasks:
             results = await gather(*upload_tasks, return_exceptions=True)
             for r in results:
@@ -541,11 +550,17 @@ class TelegramUploader:
         if self._upload_seq:
             src_chat = self._listener.message.chat
             await self._sequence_copies(src_chat)
-            self._msgs_dict = {
-                e["link"]: e["file_"] for e in self._upload_seq if e is not None
-            }
-        if self._listener.is_cancelled:
-            return
+            self._sent_links.update(
+                {e["link"]: e["file_"] for e in self._upload_seq if e is not None}
+            )
+            self._msgs_dict = dict(self._sent_links)
+            self._upload_seq = []
+            self._msg_to_seq = {}
+        # _sequence_copies may have deleted the last message, so do not reply to it
+        self._sent_msg = self._first_msg
+        return not self._listener.is_cancelled
+
+    async def finish(self):
         if self._total_files == 0:
             await self._listener.on_upload_error(
                 "No files to upload. In case you have filled EXCLUDED_EXTENSIONS, then check if all files have those extensions or not."

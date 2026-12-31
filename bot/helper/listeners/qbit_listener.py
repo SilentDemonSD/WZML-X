@@ -42,6 +42,9 @@ async def _on_download_error(err, tor, button=None, is_limit=False):
     LOGGER.info(f"Cancelling Download: {tor.name}")
     ext_hash = tor.hash
     if task := await get_task_by_gid(ext_hash[:12]):
+        if task.listener.file_runner:
+            await task.listener.file_runner.fail(err)
+            return
         await task.listener.on_download_error(err, button, is_limit)
     await TorrentManager.qbittorrent.torrents.stop([ext_hash])
     await sleep(0.3)
@@ -226,15 +229,16 @@ async def _qb_listener():
         await sleep(3)
 
 
-async def on_download_start(tag):
+async def on_download_start(tag, by_file=False):
+    """With by_file, QbitFileRunner does the checks and collects the files."""
     async with qb_listener_lock:
         qb_torrents[tag] = {
             "start_time": time(),
             "stalled_time": time(),
-            "stop_dup_check": False,
-            "size_check": False,
+            "stop_dup_check": by_file,
+            "size_check": by_file,
             "rechecked": False,
-            "uploaded": False,
+            "uploaded": by_file,
             "seeding": False,
         }
         if not intervals["qb"]:

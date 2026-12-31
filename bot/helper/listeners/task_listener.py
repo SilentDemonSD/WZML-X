@@ -234,13 +234,23 @@ class TaskListener(TaskConfig):
                     non_queued_dl.remove(self.mid)
             await start_from_queued()
 
+        up_path = await self.process_files(up_path, up_dir, gid)
+        if self.is_cancelled:
+            return
+        await self._start_upload(up_path, up_dir, gid)
+
+    async def process_files(self, up_path, up_dir, gid):
+        """Run the processing steps on the download in up_dir.
+
+        Returns the path to upload, or None when the task was cancelled.
+        """
         if self.join and not self.is_file:
             await join_files(up_path)
 
         if self.extract and not self.is_nzb:
             up_path = await self.proceed_extract(up_path, gid)
             if self.is_cancelled:
-                return
+                return None
             self.is_file = await aiopath.isfile(up_path)
             self.name = up_path.replace(f"{up_dir}/", "").split("/", 1)[0]
             self.size = await get_path_size(up_dir)
@@ -253,7 +263,7 @@ class TaskListener(TaskConfig):
                 gid,
             )
             if self.is_cancelled:
-                return
+                return None
             self.is_file = await aiopath.isfile(up_path)
             self.name = up_path.replace(f"{up_dir}/", "").split("/", 1)[0]
             self.size = await get_path_size(up_dir)
@@ -273,7 +283,7 @@ class TaskListener(TaskConfig):
                 getattr(self, "video_metadata_dict", {}),
             )
             if self.is_cancelled:
-                return
+                return None
 
             self.name = up_path.replace(f"{up_dir.rstrip('/')}/", "").split("/", 1)[0]
             self.size = await get_path_size(up_path)
@@ -289,14 +299,14 @@ class TaskListener(TaskConfig):
         if self.name_swap:
             up_path = await self.substitute(up_path)
             if self.is_cancelled:
-                return
+                return None
             self.is_file = await aiopath.isfile(up_path)
             self.name = up_path.replace(f"{up_dir}/", "").split("/", 1)[0]
 
         if self.screen_shots:
             up_path = await self.generate_screenshots(up_path)
             if self.is_cancelled:
-                return
+                return None
             self.is_file = await aiopath.isfile(up_path)
             self.name = up_path.replace(f"{up_dir}/", "").split("/", 1)[0]
             self.size = await get_path_size(up_dir)
@@ -307,7 +317,7 @@ class TaskListener(TaskConfig):
                 gid,
             )
             if self.is_cancelled:
-                return
+                return None
             self.is_file = await aiopath.isfile(up_path)
             self.name = up_path.replace(f"{up_dir}/", "").split("/", 1)[0]
             self.size = await get_path_size(up_dir)
@@ -316,7 +326,7 @@ class TaskListener(TaskConfig):
         if self.sample_video:
             up_path = await self.generate_sample_video(up_path, gid)
             if self.is_cancelled:
-                return
+                return None
             self.is_file = await aiopath.isfile(up_path)
             self.name = up_path.replace(f"{up_dir}/", "").split("/", 1)[0]
             self.size = await get_path_size(up_dir)
@@ -329,7 +339,7 @@ class TaskListener(TaskConfig):
             )
             self.is_file = await aiopath.isfile(up_path)
             if self.is_cancelled:
-                return
+                return None
             self.clear()
 
         self.name = up_path.replace(f"{up_dir}/", "").split("/", 1)[0]
@@ -338,9 +348,12 @@ class TaskListener(TaskConfig):
         if self.is_leech and not self.compress:
             await self.proceed_split(up_path, gid)
             if self.is_cancelled:
-                return
+                return None
             self.clear()
 
+        return up_path
+
+    async def _start_upload(self, up_path, up_dir, gid):
         self.subproc = None
 
         add_to_queue, event = await check_running_tasks(self, "up")

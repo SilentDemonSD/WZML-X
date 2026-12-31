@@ -280,6 +280,8 @@ async def get_readable_message(sid, is_user, page_no=1, status="All", page_step=
             msg += f"\n┠ <b>Time</b> → <i>{task.seeding_time()}</i> | <b>Elapsed</b> → <i>{get_readable_time(elapsed)}</i>"
         else:
             msg += f"\n┠ <b>Size</b> → <i>{task.size()}</i>"
+        if runner := getattr(task.listener, "file_runner", None):
+            msg += runner.status_text()
         msg += f"\n┠ <b>Engine</b> → <i>{task.engine}</i>"
         msg += f"\n┠ <b>In Mode</b> → <i>{task.listener.mode[0]}</i>"
         msg += f"\n┠ <b>Out Mode</b> → <i>{task.listener.mode[1]}</i>"
@@ -290,7 +292,7 @@ async def get_readable_message(sid, is_user, page_no=1, status="All", page_step=
             MirrorStatus.STATUS_PAUSED,
             MirrorStatus.STATUS_QUEUEDL,
         ]:
-            if (
+            if not getattr(task.listener, "disk_limit", 0) and (
                 task.listener.is_torrent
                 or task.listener.is_qbit
                 or task.listener.is_nzb

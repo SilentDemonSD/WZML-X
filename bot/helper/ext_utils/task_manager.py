@@ -218,7 +218,9 @@ async def limit_checker(listener, yt_playlist=0):
         ]
         limit_exceeded = await recurr_limits(extra_limits)
 
-        if Config.STORAGE_LIMIT and not listener.is_clone:
+        # With -dl the files never lie on the disk together, QbitFileRunner keeps
+        # the free space instead
+        if Config.STORAGE_LIMIT and not listener.is_clone and not listener.disk_limit:
             limit = Config.STORAGE_LIMIT * 1024**3
             if not await check_storage_threshold(
                 size, limit, any([listener.compress, listener.extract])

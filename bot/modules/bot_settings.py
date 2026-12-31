@@ -64,6 +64,7 @@ from ..core.startup import update_qb_options, update_nzb_options, update_variabl
 from ..helper.ext_utils.db_handler import database
 from ..core.jdownloader_booter import jdownloader
 from ..helper.ext_utils.task_manager import start_from_queued
+from ..helper.listeners.qbit_file_listener import RECHECK_OPTION, active_runners
 from ..helper.mirror_leech_utils.rclone_utils.serve import rclone_serve_booter
 from ..helper.telegram_helper.button_build import ButtonMaker
 from ..helper.telegram_helper.bot_commands import BotCommands
@@ -1493,8 +1494,12 @@ async def edit_bot_settings(client, query):
         await query.answer(
             "Synchronization Started. It takes up to 2 sec!", show_alert=True
         )
+        # Off in qBittorrent only while -dl tasks run, that value must not be saved
+        recheck, paused = qbit_options.get(RECHECK_OPTION, True), bool(active_runners)
         qbit_options.clear()
         await update_qb_options()
+        if paused or active_runners:
+            qbit_options[RECHECK_OPTION] = recheck
         await database.save_qbit_settings()
     elif data[1] == "emptyaria":
         await query.answer()

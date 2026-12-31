@@ -231,6 +231,16 @@ seed = """<b>Bittorrent seed</b>: -d
 To specify ratio and seed time add -d ratio:time.
 Example: -d 0.7:10 (ratio and time) or -d 0.7 (only ratio) or -d :10 (only time) where time in minutes"""
 
+disk_limit = """<b>Disk Limit</b>: -dl
+
+/qbleech link -dl 10gb (files are downloaded, uploaded and deleted one after another, and together they never take more than this size)
+/qbleech link -dl (no size: download everything, and upload every file as soon as it is finished)
+With a limit you can leech a torrent that is bigger than the disk. If one file is bigger than the limit, the bot asks you to increase it.
+Files with the best seeds come first, the rest in random order. A file is started only if all of it fits.
+A limit that fits two or more files is faster, because the next file downloads while the last one uploads.
+Splitting and ffmpeg need extra space for a moment, and 2GB of the disk always stay free.
+You can add -s to choose the files first. It does not work with -d, -z, -e, -j, -m, -yt, -ad and -seedr."""
+
 zip_arg = """<b>Zip</b>: -z password
 
 /cmd link -z (zip)
@@ -401,6 +411,7 @@ MIRROR_HELP_DICT = {
     "Extract/Zip": extract_zip,
     "Select-Files": "<b>Bittorrent/JDownloader/Sabnzbd File Selection</b>: -s\n\n/cmd link -s or by replying to file/link",
     "Torrent-Seed": seed,
+    "Disk-Limit": disk_limit,
     "Multi-Link": multi_link,
     "Same-Directory": same_dir,
     "Thumb": thumb,
